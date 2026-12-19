@@ -366,4 +366,9 @@ run "grip_enabled" {
     condition     = length(coder_script.grip) == 1 && length(coder_env.grip_license_key) == 1 && strcontains(local.start_script, "ARG_GRIP='true'")
     error_message = "grip = true must add the Grip script, its key env and the engine port."
   }
+
+  assert {
+    condition     = strcontains(coder_script.grip[0].script, "coder-workspace:") && strcontains(coder_script.grip[0].script, "/etc/machine-id")
+    error_message = "The Grip script must give each workspace its own machine id."
+  }
 }

@@ -104,7 +104,7 @@ Inside a Git repository, name the profile: `gripui @browserbox hud`.
   ```
 
   It takes effect from the next workspace start. Without it, `coder stop` and `coder delete` keep the Grip activation (and do not stop BrowserBox cleanly).
-- Workspaces made from the same image can share one Grip activation, so stopping one can release it for the others. Restart a workspace if Grip says its license is not active.
+- Each workspace is its own Grip seat. Workspaces built from one image share `/etc/machine-id`, so in a container workspace the module writes an id derived from the Coder workspace id there before Grip activates. That needs root or passwordless `sudo`; without it the workspaces share one activation, and stopping one releases it for the others. A workspace whose first process is `systemd` keeps its own id.
 - The module publishes BrowserBox's engine port (`port` + 1, default 8081) on the workspace's loopback only. It needs the BrowserBox login token. Anyone who has a shell in the workspace can drive the browser.
 - Grip 6.5.3 is downloaded from its GitHub release and checked by SHA-256. A restricted network has to allow `github.com`, its release asset host and the Grip license service.
 

@@ -7,6 +7,7 @@ ARG_CONTAINER_NAME='${ARG_CONTAINER_NAME}'
 ARG_PORT='${ARG_PORT}'
 ARG_DOCKER_HOST_B64='${ARG_DOCKER_HOST_B64}'
 ARG_AFTER='${ARG_AFTER}'
+ARG_WORKSPACE_ID='${ARG_WORKSPACE_ID}'
 
 if [ -n "$${ARG_DOCKER_HOST_B64}" ]; then
   DOCKER_HOST="$(printf '%s' "$${ARG_DOCKER_HOST_B64}" | base64 -d)"
@@ -30,6 +31,22 @@ for dir in "$${HOME}/.local/bin" "$${CODER_SCRIPT_BIN_DIR:-}"; do
     ln -sf "$${GRIP}" "$${dir}/gripui"
   fi
 done
+
+# Grip binds its activation to /etc/machine-id (and the home directory). Workspaces built from one image share
+# both, so give each container workspace its own id, stable across restarts, before Grip activates.
+# A systemd machine (a VM) already has its own id and is left alone.
+if [ "$(cat /proc/1/comm 2>/dev/null)" != "systemd" ]; then
+  machine_id="$(printf 'coder-workspace:%s' "$${ARG_WORKSPACE_ID}" | sha256sum | cut -c1-32)"
+  if [ "$(cat /etc/machine-id 2>/dev/null)" != "$${machine_id}" ]; then
+    as_root=""
+    if [ "$(id -u)" != "0" ]; then
+      as_root="sudo -n"
+    fi
+    if ! echo "$${machine_id}" | $${as_root} tee /etc/machine-id >/dev/null; then
+      echo "Warning: could not write /etc/machine-id (needs root or passwordless sudo). Workspaces from this image share one Grip activation, and stopping one releases it for the others." >&2
+    fi
+  fi
+fi
 
 if [ -n "$${BROWSERBOX_GRIP_LICENSE_KEY:-}" ]; then
   "$${GRIP}" license activate "$${BROWSERBOX_GRIP_LICENSE_KEY}" >/dev/null

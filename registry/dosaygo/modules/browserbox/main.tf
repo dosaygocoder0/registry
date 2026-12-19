@@ -282,6 +282,8 @@ variable "group" {
   default     = null
 }
 
+data "coder_workspace" "me" {}
+
 locals {
   icon             = var.icon
   app_url          = var.login_at_root && nonsensitive(var.login_token != "") ? "http://localhost:${var.port}/?token=${var.login_token}" : "http://localhost:${var.port}"
@@ -292,6 +294,7 @@ locals {
     ARG_URL             = "https://github.com/DO-SAY-GO/gripui/releases/download/v6.5.3/gripui-linux-x64.tar.gz"
     ARG_SHA256          = "5cdd46a33970474b535ab6f281f91b9f026d9846b6921482c3852960ac62aa89"
     ARG_CONTAINER_NAME  = var.container_name
+    ARG_WORKSPACE_ID    = data.coder_workspace.me.id
     ARG_PORT            = tostring(var.port)
     ARG_DOCKER_HOST_B64 = var.docker_host != "" ? base64encode(var.docker_host) : ""
     ARG_AFTER           = element(module.coder_utils.scripts, length(module.coder_utils.scripts) - 1)
