@@ -15,6 +15,7 @@ ARG_ADD_SYS_NICE='${ARG_ADD_SYS_NICE}'
 ARG_LICENSE_KEY_FILE_B64='${ARG_LICENSE_KEY_FILE_B64}'
 ARG_DOCKER_HOST_B64='${ARG_DOCKER_HOST_B64}'
 ARG_PULL_IMAGE='${ARG_PULL_IMAGE}'
+ARG_GRIP='${ARG_GRIP}'
 
 if [ -n "$${ARG_DOCKER_HOST_B64}" ]; then
   DOCKER_HOST="$(printf '%s' "$${ARG_DOCKER_HOST_B64}" | base64 -d)"
@@ -121,6 +122,11 @@ docker_args=(
   -e "BBX_TLS_MODE=$${ARG_TLS_MODE}"
   -e "BBX_SUDOLESS=$${ARG_SUDOLESS}"
 )
+
+# Grip attaches to BrowserBox's authenticated engine port (main port + 1), published on loopback only.
+if [ "$${ARG_GRIP}" = "true" ]; then
+  docker_args+=(-p "127.0.0.1:$((ARG_PORT + 1)):$((ARG_PORT + 1))")
+fi
 
 if [ "$${ARG_ADD_SYS_NICE}" = "true" ]; then
   docker_args+=(--cap-add SYS_NICE)

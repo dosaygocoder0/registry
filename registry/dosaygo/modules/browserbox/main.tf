@@ -17,7 +17,7 @@ variable "agent_id" {
 variable "image" {
   description = "Pinned BrowserBox OCI container image reference."
   type        = string
-  default     = "ghcr.io/browserbox/browserbox:21.1.6@sha256:6babe0e86d03500a9cb5d8987489c84897c035c4119817502bd2fa0b6b5517c8"
+  default     = "ghcr.io/browserbox/browserbox:21.1.9@sha256:8289b0fd747e4108b55c324d6d6c0d35a1743a83926688e4f2040ad7a11dac92"
 
   validation {
     condition     = can(regex("^[^\\s'\"]+$", var.image))
@@ -151,6 +151,12 @@ variable "login_token" {
   sensitive = true
 }
 
+variable "login_at_root" {
+  description = "When login_token is set, put it in the app URL as /?token=<token> so the button logs in with no manual step. Needs a BrowserBox image that logs in at / (21.1.8 or later; the default is 21.1.9). Has no effect without login_token. Set to false for an older image."
+  type        = bool
+  default     = true
+}
+
 variable "container_name" {
   description = "Name assigned to the BrowserBox Docker container."
   type        = string
@@ -193,6 +199,29 @@ variable "docker_host" {
   validation {
     condition     = var.docker_host == "" || can(regex("^[^\\s'\"]+$", var.docker_host))
     error_message = "docker_host must be empty or a URI without whitespace or quotes."
+  }
+}
+
+variable "grip" {
+  description = "Set to true to install Grip (gripui) in the workspace and attach it to this BrowserBox, so an agent or a terminal can drive the same browser the viewer shows. Grip needs its own license."
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.grip || var.port < 65535
+    error_message = "grip uses port + 1, so port must be below 65535."
+  }
+}
+
+variable "grip_license_key" {
+  description = "Optional Grip (gripui) license key, injected with coder_env, activated when the workspace starts and deactivated when it stops. Leave empty to run gripui license activate yourself."
+  type        = string
+  default     = ""
+  sensitive   = true
+
+  validation {
+    condition     = var.grip_license_key == "" || can(regex("^[A-Za-z0-9_-]+$", var.grip_license_key))
+    error_message = "grip_license_key must contain only letters, digits, hyphens and underscores."
   }
 }
 
@@ -255,7 +284,18 @@ variable "group" {
 
 locals {
   icon             = var.icon
+  app_url          = var.login_at_root && nonsensitive(var.login_token != "") ? "http://localhost:${var.port}/?token=${var.login_token}" : "http://localhost:${var.port}"
   module_directory = "$HOME/.coder-modules/dosaygo/browserbox"
+
+  # Pinned Grip release, checked by SHA-256 before it is installed.
+  grip_script = templatefile("${path.module}/scripts/grip.sh.tftpl", {
+    ARG_URL             = "https://github.com/DO-SAY-GO/gripui/releases/download/v6.5.3/gripui-linux-x64.tar.gz"
+    ARG_SHA256          = "5cdd46a33970474b535ab6f281f91b9f026d9846b6921482c3852960ac62aa89"
+    ARG_CONTAINER_NAME  = var.container_name
+    ARG_PORT            = tostring(var.port)
+    ARG_DOCKER_HOST_B64 = var.docker_host != "" ? base64encode(var.docker_host) : ""
+    ARG_AFTER           = element(module.coder_utils.scripts, length(module.coder_utils.scripts) - 1)
+  })
 
   install_script = templatefile("${path.module}/scripts/install.sh.tftpl", {
     ARG_IMAGE           = var.image
@@ -282,11 +322,13 @@ locals {
     ARG_LICENSE_KEY_FILE_B64 = var.license_key_file != "" ? base64encode(var.license_key_file) : ""
     ARG_DOCKER_HOST_B64      = var.docker_host != "" ? base64encode(var.docker_host) : ""
     ARG_PULL_IMAGE           = tostring(var.pull_image)
+    ARG_GRIP                 = tostring(var.grip)
   })
 
   stop_script = templatefile("${path.module}/scripts/stop.sh.tftpl", {
     ARG_CONTAINER_NAME  = var.container_name
     ARG_DOCKER_HOST_B64 = var.docker_host != "" ? base64encode(var.docker_host) : ""
+    ARG_GRIP_DEACTIVATE = tostring(var.grip && nonsensitive(var.grip_license_key != ""))
   })
 }
 
@@ -313,6 +355,22 @@ resource "coder_env" "login_token" {
   value    = var.login_token
 }
 
+resource "coder_env" "grip_license_key" {
+  count    = var.grip && nonsensitive(var.grip_license_key != "") ? 1 : 0
+  agent_id = var.agent_id
+  name     = "BROWSERBOX_GRIP_LICENSE_KEY"
+  value    = var.grip_license_key
+}
+
+resource "coder_script" "grip" {
+  count        = var.grip ? 1 : 0
+  agent_id     = var.agent_id
+  display_name = "BrowserBox: Grip"
+  icon         = local.icon
+  run_on_start = true
+  script       = local.grip_script
+}
+
 module "coder_utils" {
   source  = "registry.coder.com/coder/coder-utils/coder"
   version = "0.0.3"
@@ -334,7 +392,7 @@ resource "coder_app" "browserbox" {
   agent_id     = var.agent_id
   slug         = var.slug
   display_name = var.display_name
-  url          = "http://localhost:${var.port}"
+  url          = local.app_url
   icon         = local.icon
   subdomain    = var.subdomain
   share        = var.share

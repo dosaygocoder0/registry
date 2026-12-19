@@ -3,6 +3,14 @@ set -uo pipefail
 
 ARG_CONTAINER_NAME='${ARG_CONTAINER_NAME}'
 ARG_DOCKER_HOST_B64='${ARG_DOCKER_HOST_B64}'
+ARG_GRIP_DEACTIVATE='${ARG_GRIP_DEACTIVATE}'
+
+# Give the Grip seat back when the module activated it.
+GRIP_BIN="$${HOME}/.coder-modules/dosaygo/browserbox/bin/gripui"
+if [ "$${ARG_GRIP_DEACTIVATE}" = "true" ] && [ -x "$${GRIP_BIN}" ]; then
+  "$${GRIP_BIN}" quit --all || true
+  "$${GRIP_BIN}" license deactivate || echo "Warning: could not deactivate the Grip license" >&2
+fi
 
 if [ -n "$${ARG_DOCKER_HOST_B64}" ]; then
   DOCKER_HOST="$(printf '%s' "$${ARG_DOCKER_HOST_B64}" | base64 -d)"

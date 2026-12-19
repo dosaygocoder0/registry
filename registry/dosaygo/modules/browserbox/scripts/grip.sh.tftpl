@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ARG_URL='${ARG_URL}'
+ARG_SHA256='${ARG_SHA256}'
+ARG_CONTAINER_NAME='${ARG_CONTAINER_NAME}'
+ARG_PORT='${ARG_PORT}'
+ARG_DOCKER_HOST_B64='${ARG_DOCKER_HOST_B64}'
+ARG_AFTER='${ARG_AFTER}'
+
+if [ -n "$${ARG_DOCKER_HOST_B64}" ]; then
+  DOCKER_HOST="$(printf '%s' "$${ARG_DOCKER_HOST_B64}" | base64 -d)"
+  export DOCKER_HOST
+fi
+
+trap 'coder exp sync complete dosaygo-browserbox-grip' EXIT
+coder exp sync want dosaygo-browserbox-grip "$${ARG_AFTER}"
+coder exp sync start dosaygo-browserbox-grip
+
+BIN_DIR="$${HOME}/.coder-modules/dosaygo/browserbox/bin"
+GRIP="$${BIN_DIR}/gripui"
+mkdir -p "$${BIN_DIR}" "$${HOME}/.local/bin"
+if ! "$${GRIP}" --version >/dev/null 2>&1; then
+  curl -fsSL --retry 2 -o "$${BIN_DIR}/gripui.tgz" "$${ARG_URL}"
+  echo "$${ARG_SHA256}  $${BIN_DIR}/gripui.tgz" | sha256sum -c - >/dev/null
+  tar -xzf "$${BIN_DIR}/gripui.tgz" -C "$${BIN_DIR}" gripui
+fi
+for dir in "$${HOME}/.local/bin" "$${CODER_SCRIPT_BIN_DIR:-}"; do
+  if [ -n "$${dir}" ]; then
+    ln -sf "$${GRIP}" "$${dir}/gripui"
+  fi
+done
+
+if [ -n "$${BROWSERBOX_GRIP_LICENSE_KEY:-}" ]; then
+  "$${GRIP}" license activate "$${BROWSERBOX_GRIP_LICENSE_KEY}" >/dev/null
+elif ! "$${GRIP}" license validate >/dev/null 2>&1; then
+  echo "Grip is installed. Run 'gripui license activate <key>', then restart the workspace to attach it."
+  exit 0
+fi
+
+# BrowserBox writes its login link once it is up. The token in it is a secret: never print it.
+token=""
+for _ in $(seq 1 60); do
+  token="$(docker exec -u bbuser "$${ARG_CONTAINER_NAME}" cat /home/bbuser/.config/dosaygo/bbpro/login.link 2>/dev/null | sed -n 's/.*[?&]token=\([A-Za-z0-9]*\).*/\1/p' || true)"
+  if [ -n "$${token}" ] && curl -s -o /dev/null "http://localhost:$((ARG_PORT + 1))/"; then
+    break
+  fi
+  sleep 2
+done
+if [ -z "$${token}" ]; then
+  echo "Error: BrowserBox did not write a login link; see 'docker logs $${ARG_CONTAINER_NAME}'." >&2
+  exit 1
+fi
+
+cd "$${HOME}"
+"$${GRIP}" --profile browserbox connect browserbox "http://localhost:$${ARG_PORT}/login?token=$${token}" --engine >/dev/null
+if [ ! -e "$${HOME}/.gripui.json" ]; then
+  "$${GRIP}" attach browserbox >/dev/null
+fi
+echo "Grip is attached to BrowserBox. Try: gripui go https://example.com, then gripui hud"
