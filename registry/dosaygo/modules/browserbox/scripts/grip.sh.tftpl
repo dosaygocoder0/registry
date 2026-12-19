@@ -70,7 +70,16 @@ if [ -z "$${token}" ]; then
 fi
 
 cd "$${HOME}"
-"$${GRIP}" --profile browserbox connect browserbox "http://localhost:$${ARG_PORT}/login?token=$${token}" --engine >/dev/null
+# The engine port can answer before the login page does, so retry the connect for a short while.
+attempt=1
+until "$${GRIP}" --profile browserbox connect browserbox "http://localhost:$${ARG_PORT}/login?token=$${token}" --engine >/dev/null; do
+  if [ "$${attempt}" -ge 15 ]; then
+    echo "Error: Grip could not connect to BrowserBox after $${attempt} attempts." >&2
+    exit 1
+  fi
+  attempt=$((attempt + 1))
+  sleep 2
+done
 if [ ! -e "$${HOME}/.gripui.json" ]; then
   "$${GRIP}" attach browserbox >/dev/null
 fi
