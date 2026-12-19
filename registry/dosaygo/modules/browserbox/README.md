@@ -97,7 +97,7 @@ gripui hud      # look again
 Inside a Git repository, name the profile: `gripui @browserbox hud`.
 
 - Without `grip_license_key`, Grip is installed but not attached. Run `gripui license activate <key>` and restart the workspace.
-- With `grip_license_key`, the module activates it at start and deactivates it when the workspace stops. A workspace that is killed instead of stopped can keep the seat.
+- With `grip_license_key`, the module activates it at start. The stop script also tries to deactivate it, but with the Docker template in our test `coder stop` did not release the activation. Run `gripui license deactivate` in the workspace before you stop or delete it if you need the seat back.
 - The module publishes BrowserBox's engine port (`port` + 1, default 8081) on the workspace's loopback only. It needs the BrowserBox login token. Anyone who has a shell in the workspace can drive the browser.
 - Grip 6.5.3 is downloaded from its GitHub release and checked by SHA-256. A restricted network has to allow `github.com`, its release asset host and the Grip license service.
 
